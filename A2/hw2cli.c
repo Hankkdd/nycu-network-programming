@@ -26,101 +26,81 @@ void set_terminal() {
 
 
 void
-xchg_data(FILE *fp, int sockfd)
+xchg_data(FILE *fp, int sockfd, char *myip)
 {
-	
-	int					i, maxi, maxfd, listenfd, connfd;
-	int					nready, client[FD_SETSIZE];
-	ssize_t				n;
-	fd_set				rset, allset;
-	char				buf[MAXLINE];
-	socklen_t			clilen;
-	struct sockaddr_in	cliaddr, servaddr;
-	char	sendline[MAXLINE];
-
-
-	listenfd = Socket(AF_INET, SOCK_STREAM, 0);
-
-	bzero(&servaddr, sizeof(servaddr));
-	servaddr.sin_family      = AF_INET;
-	servaddr.sin_addr.s_addr = htonl(INADDR_ANY);
-	servaddr.sin_port        = htons(SERV_PORT);
-
-	Bind(listenfd, (SA *) &servaddr, sizeof(servaddr));
-
-	Listen(listenfd, LISTENQ);
-
-	maxfd = listenfd;			/* initialize */
-	maxi = -1;					/* index into client[] array */
-	for (i = 0; i < FD_SETSIZE; i++)
-		client[i] = -1;			/* -1 indicates available entry */
-	FD_ZERO(&allset);
-	FD_SET(listenfd, &rset);
-	FD_SET(fileno(fp), &rset);
-	maxfd = max(fileno(fp), sockfd) + 1;
-
-/* end fig01 */
-
-/* include fig02 */
+	int			maxfdp1;
+	fd_set		rset;
+	char		buf[MAXLINE];
+	char   		sendline[MAXLINE];
+	int		n;
+	int c;
+	int keys[10000];
+	char		*p;
+	int			k, i, sum;
+	int			cnt = 0;
+	FD_ZERO(&rset);
 	for ( ; ; ) {
-		rset = allset;		/* structure assignment */
-		nready = Select(maxfd+1, &rset, NULL, NULL, NULL);
+		FD_SET(fileno(fp), &rset); // std
+		FD_SET(sockfd, &rset);  // socket
+		
+		maxfdp1 = max(fileno(fp), sockfd) + 1;
+		Select(maxfdp1, &rset, NULL, NULL, NULL);
 
-		if (FD_ISSET(listenfd, &rset)) {	/* new client connection */
-			clilen = sizeof(cliaddr);
-			connfd = Accept(listenfd, (SA *) &cliaddr, &clilen);
-#ifdef	NOTDEF
-			printf("new client: %s, port %d\n",
-					Inet_ntop(AF_INET, &cliaddr.sin_addr, 4, NULL),
-					ntohs(cliaddr.sin_port));
-#endif
-
-			for (i = 0; i < FD_SETSIZE; i++)
-				if (client[i] < 0) {
-					client[i] = connfd;	/* save descriptor */
-					break;
+		if (FD_ISSET(sockfd, &rset)) {	/* socket is readable */
+			if ( (n = Read(sockfd, buf, MAXLINE)) == 0) {
+				return;
+			}
+			buf[n] = '\0';
+			p = buf;
+			while(*p != '\0'){
+				if(strncmp(p, "bad", 3) == 0){
+					sscanf(p, "bad %d", &k);
+					keys[k] = 0;  //bad 3  把 key[3] 設為 0
+					printf("(socket) recv: bad %d, the %dth key was cleared.\n", k, k);
 				}
-			if (i == FD_SETSIZE)
-				err_quit("too many clients");
+				else if (strncmp(p, "stop", 4) == 0){
+					sscanf(p, "stop %d", &k);
+					sum = 0;
+					for(i = 1; i <= k; i++){
+						sum += keys[i];
+					}
+					sprintf(sendline, "end %d %s\n", sum % 256, myip);
+					Writen(sockfd, sendline, strlen(sendline));   /* 先送，再印 */
+					printf("(socket) recv: stop %d, sent checksum %d & IP addr %s\n",
+							k, sum % 256, myip);
+				}
+				else if (strncmp(p, "ok", 2) == 0)
+					printf("(socket) recv: ok, success!\n");
+				else if (strncmp(p, "nak", 3) == 0)
+					printf("(socket) recv: nak, failed!\n");
+				else if (strncmp(p, "ack", 3) == 0)
+					;                                    /* ack 已在 main 處理 */
+				else {
+					p++;
+					continue;
+				}
 
-			FD_SET(connfd, &allset);	/* add new descriptor to set */
-			if (connfd > maxfd)
-				maxfd = connfd;			/* for select */
-			if (i > maxi)
-				maxi = i;				/* max index in client[] array */
-
-			if (--nready <= 0)
-				continue;				/* no more readable descriptors */
+				while (*p >= 'a' && *p <= 'z')  p++;     /* 跳過 bad / stop / ok / nak */
+				while (*p == ' ')               p++;     /* 跳過空白 */
+				while (*p >= '0' && *p <= '9')  p++;  
+			}	
+			
 		}
 
-		for (i = 0; i <= maxi; i++) {	/* check all clients for data */
-			if ( (sockfd = client[i]) < 0)
-				continue;
-			if (FD_ISSET(sockfd, &rset)) {
-				if ( (n = Read(sockfd, buf, MAXLINE)) == 0) {
-						/*4connection closed by client */
-					Close(sockfd);
-					FD_CLR(sockfd, &allset);
-					client[i] = -1;
-				} else
-					Writen(sockfd, buf, n);
-
-				if (--nready <= 0)
-					break;				/* no more readable descriptors */
+		if (FD_ISSET(fileno(fp), &rset)) {  /* input is readable */
+			c = getchar();
+			if ( c == EOF) {
+				return;
 			}
-
-			if (FD_ISSET(fileno(fp), &rset)){
-				if (Fgets(sendline, MAXLINE, fp) == NULL)
-					return; /* all done */
-
-				Writen(sockfd, sendline, strlen(sendline));
-				if (--nready <= 0)
-					break;	
-			}
-
+			sprintf(sendline,"%d\n", c);
+			Writen(sockfd, sendline, strlen(sendline));
+			cnt++;
+			keys[cnt] = c;
+			printf("(stdin) send: %d\n", c);
 		}
 	}
 }
+
 
 
 int
@@ -130,7 +110,8 @@ main(int argc, char **argv)
 	struct sockaddr_in	servaddr;
 	struct sockaddr_in cliaddr;
 	socklen_t			clilen;
-	
+	char *myip;
+	ssize_t n;
 
 	if (argc != 2)
 		err_quit("usage: tcpcli <IPaddress>");
@@ -144,25 +125,28 @@ main(int argc, char **argv)
 
 	Connect(sockfd, (SA *) &servaddr, sizeof(servaddr));   //socklen_t addrlen
 
-	char	sendline[MAXLINE], recvline[MAXLINE];
-	int sockname;
-
+	char sendline[MAXLINE], recvline[MAXLINE];
 	clilen = sizeof(cliaddr);
-	sockname = getsockname(sockfd, &cliaddr, &clilen);  // socklen_t *addrlen
-	printf("%d\n", sockname);
-	char clia[10] = inet_ntoa((in_addr)cliaddr);
-	sprintf(sendline,"000000000 %s/n",clia);
+	Getsockname(sockfd, (SA *)&cliaddr, &clilen);  // socklen_t *addrlen
+	
+	
+	
+	myip = inet_ntoa(cliaddr.sin_addr);
+	
+	sprintf(sendline,"000000000 %s\n",myip);
+	
 	Writen(sockfd, sendline, strlen(sendline));
+	
 	printf("sent: %s", sendline);
 
 	//recv  act
-	if (Readline(sockfd, recvline, MAXLINE) == 0)
+	if ((n = Read(sockfd, recvline, MAXLINE)) == 0)
 		err_quit("str_cli: server terminated prematurely");
-	
-	printf("recv: %s", recvline);
+	recvline[n] = '\0';  //最後補0
+	printf("recv: %s\n", recvline);
 
 	set_terminal();
-	xchg_data(stdin, sockfd);		/* do it all */
+	xchg_data(stdin, sockfd,myip);		/* do it all */
 
 	exit(0);
 }
