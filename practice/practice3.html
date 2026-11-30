@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assignment 3 模擬練習</title>
+<style>
+  body { font-family: "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; line-height: 1.75; color: #111; background: #fff; }
+  h1 { font-size: 22px; text-align: center; margin-bottom: 4px; }
+  .sub { text-align: center; color: #b00; margin-bottom: 24px; }
+  h2 { color: #c00; font-size: 18px; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-top: 28px; }
+  pre { background: #f4f4f4; padding: 10px 12px; overflow-x: auto; font-size: 14px; }
+  code { font-family: Consolas, "DejaVu Sans Mono", monospace; }
+  li { margin: 4px 0; }
+  .in { color: #c00; }
+  .out { color: #00c; }
+</style>
+</head>
+<body>
+
+<h1>網路程式設計概論 Assignment 3（模擬練習）</h1>
+<p class="sub">這是自己準備用的練習題，不是老師公布的題目。</p>
+
+<h2>內容</h2>
+<ol>
+  <li>依要求修改第五章的 Echo client (<code>tcpcliserv/tcpcli01.c</code>) 程式。</li>
+  <li>使用第十一章的名稱與位址轉換函數 (<code>gethostbyname</code>、<code>gethostbyaddr</code>、<code>getservbyname</code>) 回答 server 的問題。</li>
+  <li>本地測試成功後，重複測試確定程式沒有問題。</li>
+</ol>
+
+<h2>說明</h2>
+<p>
+如同作業一、二的 client 程式，此次作業要求你改寫第五章的 Echo client (<code>tcpcliserv/tcpcli01.c</code>) 程式，但 port 改為 <code>SERV_PORT+2</code>。
+server 會連續問你幾個關於「名稱與位址」的問題，client 必須以程式碼呼叫第十一章的函數查詢答案後回傳，不可手動鍵入。
+</p>
+
+<h2>詳細步驟</h2>
+<ol>
+  <li>進入工作目錄 <code>unpv13e</code> 下面的 <code>tcpcliserv</code> 目錄。</li>
+  <li>將 <code>tcpcliserv/tcpcli01.c</code> 複製成另一個複本 <code>hw3cli.c</code>。</li>
+  <li>改寫 <code>main</code>，使連結建立的 port 為 <code>SERV_PORT+2</code>。</li>
+  <li>執行時的命令列參數 <code>argv[1]</code> 可以是 IP 位址 (如 <code>127.0.0.1</code>)，<b>也可以是 hostname</b> (如 <code>localhost</code>)。
+      若 <code>argv[1]</code> 不是合法的 IP 位址字串，則以 <code>gethostbyname</code> 查出 IP 位址後再連線。
+      (參考 <code>names/daytimetcpcli2.c</code>)</li>
+  <li>連結建立後，client 先送出你的學號 (以 <code>\n</code> 結尾)。</li>
+  <li>接著 server 會送出問題 (<b>最後面沒有 "\n"</b>)，格式為「種類 + 空格 + 內容」，共有三種：
+    <ul>
+      <li><code>host</code> + hostname，例如 <code>"host www.google.com"</code>：
+          請回傳該 hostname 的<b>任一個</b> IPv4 位址字串，例如 <code>"142.250.66.100\n"</code>。</li>
+      <li><code>serv</code> + service name，例如 <code>"serv ftp"</code>：
+          請回傳該服務 (protocol 為 <code>"tcp"</code>) 的 port number 十進位字串，例如 <code>"21\n"</code>。</li>
+      <li><code>addr</code> + IP 位址，例如 <code>"addr 8.8.8.8"</code>：
+          請回傳該 IP 位址反查得到的正式 hostname (<code>h_name</code>)，例如 <code>"dns.google\n"</code>。</li>
+    </ul>
+  </li>
+  <li>如果答案正確，server 會接著送出下一題；如果答案錯誤，server 會送出 <code>"wrong"</code> (最後面沒有 "\n") 並結束連線。</li>
+  <li>server 總共出 4 題 (種類隨機)。4 題都答對後，server 會送出 <code>"ok"</code> (最後面沒有 "\n") 並結束連線。</li>
+  <li>client 收到 <code>"ok"</code> 或 <code>"wrong"</code>，或是 <code>Read</code> 傳回 0 時，結束程式。</li>
+</ol>
+
+<h2>注意事項</h2>
+<ul>
+  <li>server 送出的訊息最後沒有 <code>"\n"</code>，請以 <code>Read</code> (而非 <code>Readline</code>) 接收，並記得自行在讀進資料的最後面加上 <code>'\0'</code>。</li>
+  <li>server 以 <code>Readline</code> 接收 client 的回答，所以 client 送出的每一筆資料最後都要加上 <code>"\n"</code>。</li>
+  <li><code>struct servent</code> 中的 <code>s_port</code> 為 network byte order。</li>
+  <li><code>struct hostent</code> 中 <code>h_addr_list</code> 的每個元素所指的是二進位的位址，並非字串。</li>
+  <li><code>gethostbyaddr</code> 的第一個參數是指向位址結構的指標，並非位址字串。</li>
+</ul>
+
+<h2>執行範例</h2>
+<p>先在另一個終端機啟動練習用 server (見「測試方式」)，接著執行 client
+(<span class="in">紅色文字</span>為鍵盤輸入，<span class="out">藍色文字</span>為程式輸出；題目每次不同)：</p>
+<pre><code>user@host:~/unpv13e/tcpcliserv$ <span class="in">./hw3cli localhost</span>
+<span class="out">sent: 000000000
+recv: serv http
+sent: 80
+recv: addr 127.0.0.1
+sent: localhost
+recv: host www.nycu.edu.tw
+sent: 104.18.30.227
+recv: addr 8.8.8.8
+sent: dns.google
+recv: ok, success!</span></code></pre>
+
+<h2>測試方式</h2>
+<ol>
+  <li>將 <code>mock3serv.c</code> 放到 <code>~/unpv13e/tcpcliserv/</code>。</li>
+  <li>編譯 server：<br><code>gcc -I../lib -g -O2 -D_REENTRANT -Wall mock3serv.c -o mock3serv ../libunp.a -lpthread</code></li>
+  <li>編譯 client：<br><code>gcc -I../lib -g -O2 -D_REENTRANT -Wall hw3cli.c -o hw3cli ../libunp.a -lpthread</code></li>
+  <li>在一個終端機執行 <code>./mock3serv</code>。server 答錯時會印出正確答案 (expected)，可以用來除錯。</li>
+  <li>在另一個終端機分別執行 <code>./hw3cli 127.0.0.1</code> 與 <code>./hw3cli localhost</code>，兩種都要成功，各測三次。</li>
+  <li>測試結束後以 <code>Ctrl+C</code> 結束 server。</li>
+</ol>
+
+<h2>可參考資料</h2>
+<p>
+與 Assignment 3 可參考資料相同：講義 TCP/IP Basis、Unix Programming、Chapter 1–6、Chapter 11、Practice 1–4。
+C 函數請在終端機中用 man 查詢，例如 <code>man gethostbyname</code>、<code>man getservbyname</code>。
+範例程式可參考 <code>names/hostent.c</code> 與 <code>names/daytimetcpcli2.c</code>。
+</p>
+
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assignment 5 模擬練習</title>
+<style>
+  body { font-family: "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; line-height: 1.75; color: #111; background: #fff; }
+  h1 { font-size: 22px; text-align: center; margin-bottom: 4px; }
+  .sub { text-align: center; color: #b00; margin-bottom: 24px; }
+  h2 { color: #c00; font-size: 18px; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-top: 28px; }
+  pre { background: #f4f4f4; padding: 10px 12px; overflow-x: auto; font-size: 14px; }
+  code { font-family: Consolas, "DejaVu Sans Mono", monospace; }
+  li { margin: 4px 0; }
+  .in { color: #c00; }
+  .out { color: #00c; }
+</style>
+</head>
+<body>
+
+<h1>網路程式設計概論 Assignment 5（模擬練習）</h1>
+<p class="sub">這是自己準備用的練習題，不是老師公布的題目。</p>
+
+<h2>內容</h2>
+<ol>
+  <li>依要求修改第五章的 Echo client (<code>tcpcliserv/tcpcli01.c</code>) 程式。</li>
+  <li>使用第七章的 <code>getsockopt</code> / <code>setsockopt</code> 讀取與設定 socket option。</li>
+  <li>使用 <code>shutdown</code> 進行 half-close，並以 <code>SO_LINGER</code> 控制 <code>close</code> 的行為。</li>
+</ol>
+
+<h2>說明</h2>
+<p>
+此次作業要求你改寫第五章的 Echo client (<code>tcpcliserv/tcpcli01.c</code>) 程式，port 改為 <code>SERV_PORT+4</code>。
+client 與 server 之間使用 TCP。server 會要求 client 使用數個 socket option 完成各階段的任務，
+有些階段 server 會<b>故意不送任何資料</b>，client 必須靠 socket option 自行判斷 timeout。
+</p>
+
+<h2>詳細步驟</h2>
+<ol>
+  <li>進入工作目錄 <code>unpv13e</code> 下面的 <code>tcpcliserv</code> 目錄。</li>
+  <li>將 <code>tcpcliserv/tcpcli01.c</code> 複製成另一個複本 <code>hw5cli.c</code>，改寫 <code>main</code>，使連結建立的 port 為 <code>SERV_PORT+4</code>。</li>
+  <li><b>第一階段：</b>連結建立後，client 以 <code>getsockopt</code> 取得此 socket 的 receive buffer 大小 (<code>SO_RCVBUF</code>)，
+      接著送出你的學號、client 的 IP 位址、receive buffer 大小，三者以空格隔開，以 <code>\n</code> 結尾，例如 <code>"000000000 127.0.0.1 131072\n"</code>。
+      IP 位址須以 <code>getsockname</code> 取得。資料正確時 server 回傳 <code>"ok\n"</code>，否則回傳 <code>"nak\n"</code> 並結束連結。</li>
+  <li><b>第二階段：</b>server 接著送出 <code>"timeo 2\n"</code>。client 收到後必須以 <code>setsockopt</code> 設定 <code>SO_RCVTIMEO</code> 為 <b>2 秒</b>。
+      之後共有 3 個回合，每個回合 server 會隨機選擇下列其中一種：
+    <ul>
+      <li>送出 <code>"ping\n"</code>：client 必須回傳 <code>"pong\n"</code>。</li>
+      <li>什麼都不送：client 的讀取函數應在 2 秒後因 timeout 而返回，此時 client 必須送出 <code>"timeout\n"</code>。
+          若 client 太早 (少於 1.5 秒) 送出 <code>"timeout\n"</code>，或 4 秒內都沒有回應，server 回傳 <code>"nak\n"</code>。</li>
+    </ul>
+  </li>
+  <li><b>第三階段：</b>3 回合結束後，server 送出 <code>"upload a b c d e\n"</code> (5 個正整數)。
+      client 必須將 5 個數字依序<b>各自一行</b>送回 (例如 <code>"12\n"</code>)，送完後呼叫 <code>shutdown</code> 關閉寫的方向 (half-close)。
+      server 讀到 EOF 之後才會回傳 <code>"sum S\n"</code>，S 為 5 數之和；若 1 秒內沒有讀到 EOF，server 回傳 <code>"nak: no FIN\n"</code>。
+      client 讀到 sum 後印出，並自行比對是否與自己計算的和相同。</li>
+  <li><b>第四階段：</b>client 必須設定 <code>SO_LINGER</code> 使 <code>close</code> 時送出 RST (而非正常的 FIN 關閉)，然後關閉 socket 並結束程式。
+      server 會在畫面上印出是否收到 RST。</li>
+</ol>
+
+<h2>注意事項</h2>
+<ul>
+  <li>server 送出的每一筆資料最後都有 <code>"\n"</code>，可以用 <code>Readline</code> 接收；client 送出的每一筆資料最後也要加上 <code>"\n"</code>。</li>
+  <li>對於 value-result argument (例如 <code>getsockopt</code> 的最後一個參數)，一定要在呼叫前正確設定它的值。</li>
+  <li>設定 <code>SO_RCVTIMEO</code> 後，讀取逾時時讀取函數會傳回 <code>-1</code>，<code>errno</code> 為 <code>EWOULDBLOCK</code> (或 <code>EAGAIN</code>)。
+      包裝函數 <code>Readline</code> 遇到錯誤會直接結束程式，所以第二階段請改用小寫的 <code>readline</code> 並自行判斷 <code>errno</code>。</li>
+  <li><code>shutdown</code> 之後 client 仍然可以讀資料，只是不能再寫。</li>
+  <li><code>SO_LINGER</code> 使用 <code>struct linger</code>，請參考第七章講義。</li>
+</ul>
+
+<h2>執行範例</h2>
+<p>(<span class="in">紅色文字</span>為鍵盤輸入，<span class="out">藍色文字</span>為程式輸出；數字與回合順序每次不同)</p>
+<pre><code>user@host:~/unpv13e/tcpcliserv$ <span class="in">./hw5cli 127.0.0.1</span>
+<span class="out">sent: 000000000 127.0.0.1 131072
+recv: ok
+recv: timeo 2
+recv: ping
+sent: pong
+(read timed out)
+sent: timeout
+recv: ping
+sent: pong
+recv: upload 99 91 91 46 95
+sent: 99
+sent: 91
+sent: 91
+sent: 46
+sent: 95
+shutdown(SHUT_WR) done
+recv: sum 422
+my sum = 422
+closed with RST</span></code></pre>
+
+<p>同時 server 端應印出：</p>
+<pre><code><span class="out">  recv: EOF (FIN) -- half-close ok
+  sent: sum 422
+  PASS: got RST (so_error = Broken pipe) -- SO_LINGER l_onoff=1, l_linger=0 works</span></code></pre>
+
+<h2>測試方式</h2>
+<ol>
+  <li>將 <code>mock5serv.c</code> 放到 <code>~/unpv13e/tcpcliserv/</code>。</li>
+  <li>編譯 server：<br><code>gcc -I../lib -g -O2 -D_REENTRANT -Wall mock5serv.c -o mock5serv ../libunp.a -lpthread</code></li>
+  <li>編譯 client：<br><code>gcc -I../lib -g -O2 -D_REENTRANT -Wall hw5cli.c -o hw5cli ../libunp.a -lpthread</code></li>
+  <li>在一個終端機執行 <code>./mock5serv</code>，server 會印出每一階段的檢查結果 (PASS / FAIL)。</li>
+  <li>在另一個終端機執行 <code>./hw5cli 127.0.0.1</code>，連續測試 3 次，server 最後都要印出 <code>PASS</code>。</li>
+  <li>測試結束後以 <code>Ctrl+C</code> 結束 server。</li>
+</ol>
+
+<h2>可參考資料</h2>
+<p>
+與 Assignment 5 可參考資料相同：講義 TCP/IP Basis、Unix Programming、Chapter 1–7、Practice 1–4。
+C 函數請在終端機中用 man 查詢，例如 <code>man setsockopt</code>、<code>man 7 socket</code>、<code>man shutdown</code>。
+範例程式可參考 <code>sockopt/rcvbuf.c</code>、<code>tcpcliserv/tcpcli10.c</code>、<code>select/strcliselect02.c</code>。
+</p>
+
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Assignment 2 模擬練習</title>
+<style>
+  body { font-family: "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; line-height: 1.75; color: #111; background: #fff; }
+  h1 { font-size: 22px; text-align: center; margin-bottom: 4px; }
+  .sub { text-align: center; color: #b00; margin-bottom: 24px; }
+  h2 { color: #c00; font-size: 18px; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-top: 28px; }
+  pre { background: #f4f4f4; padding: 10px 12px; overflow-x: auto; font-size: 14px; }
+  code { font-family: Consolas, "DejaVu Sans Mono", monospace; }
+  li { margin: 4px 0; }
+</style>
+</head>
+<body>
+
+<h1>網路程式設計概論 Assignment 2（模擬練習）</h1>
+<p class="sub">這是自己準備用的練習題，不是老師公布的題目。</p>
+
+<h2>說明</h2>
+<p>
+在 Assignment 1 中，你寫的 client 連上老師的 server，取得兩個整數並回傳計算結果。
+本練習請你改寫課本第 5 章的 concurrent server 程式 <code>tcpcliserv/tcpserv04.c</code>，
+寫出扮演「老師的 server」角色的程式。為了不改動原始檔案，請將
+<code>tcpserv04.c</code> 複製成 <code>hw2serv.c</code> 後再修改。
+</p>
+<p>
+原程式呼叫的 <code>str_echo</code> 請改寫成你自己的函式（例如 <code>serve</code>），
+並將 <code>sig_chld</code>（見 <code>tcpcliserv/sigchldwaitpid.c</code>）與
+Assignment 1 的 <code>test_function</code> 一起定義在 <code>hw2serv.c</code> 中。
+</p>
+
+<h2>步驟</h2>
+<p>server 在 port <code>SERV_PORT</code> 等待連線。對每一個連進來的 client，server 應該：</p>
+<ol>
+  <li>讀取 client 送來的學號（一行，以 <code>\n</code> 結尾），並印出。</li>
+  <li>以亂數產生兩個介於 1 到 100000000 之間的正整數 a 與 b，以一個空白隔開、<code>\n</code> 結尾送給 client。</li>
+  <li>讀取 client 回傳的計算結果（十進位字串，<code>\n</code> 結尾），轉成 <code>unsigned long</code>。</li>
+  <li>將結果與 <code>test_function(a, b)</code> 比對：
+    <ul>
+      <li>不相符：送出 <code>wrong\n</code>，關閉此連線。</li>
+      <li>相符，但尚未完成 3 輪：送出 <code>nak\n</code>，回到步驟 2。</li>
+      <li>相符，且已完成 3 輪：送出 <code>ok\n</code>，關閉此連線。</li>
+    </ul>
+  </li>
+  <li>client 若中途斷線（<code>Readline</code> 傳回 0），印出訊息後結束此連線的處理，server 本身不可結束。</li>
+</ol>
+<p>
+server 必須能同時服務多個 client，且不可留下 zombie process。
+請使用 <code>Readline</code> 讀取、<code>Writen</code> 寫出；每一則訊息都以 <code>\n</code> 為結尾。
+</p>
+
+<h2>輸出範例</h2>
+<p>server 端（數字每次不同）：</p>
+<pre><code>recv: 000000000
+sent: 38214577 90655102
+recv: 5021462292142104252
+sent: nak
+sent: 7731905 46120388
+recv: 11800443416504719046
+sent: nak
+sent: 55190263 1288470
+recv: 6527013369160350976
+sent: ok
+child 12345 terminated</code></pre>
+<p>client 端（使用你 Assignment 1 的 <code>hw1cli</code>）：</p>
+<pre><code>sent: 000000000
+recv: 38214577 90655102
+sent: 5021462292142104252
+recv: nak
+recv: 7731905 46120388
+sent: 11800443416504719046
+recv: nak
+recv: 55190263 1288470
+sent: 6527013369160350976
+recv: ok</code></pre>
+
+<h2>測試方式</h2>
+<ol>
+  <li>編譯：<code>gcc -I../lib -g -O2 -D_REENTRANT -Wall hw2serv.c -o hw2serv ../libunp.a -lpthread</code></li>
+  <li>在一個終端機執行 <code>./hw2serv</code>。</li>
+  <li>在另一個終端機執行 <code>./hw1cli 127.0.0.1</code>，確認最後收到 <code>ok</code>。</li>
+  <li><b>錯誤答案測試：</b>執行 <code>nc 127.0.0.1 9877</code>，手動輸入學號，再隨便輸入一個數字，應收到 <code>wrong</code>。</li>
+  <li><b>同時連線測試：</b>開兩個 <code>nc 127.0.0.1 9877</code> 同時連線，兩邊都要能收到數字。</li>
+  <li><b>zombie 測試：</b>client 結束後執行 <code>ps -ejf | grep hw2serv</code>，不應出現 <code>&lt;defunct&gt;</code>。</li>
+  <li>測試結束後以 <code>Ctrl+C</code> 或 <code>pkill hw2serv</code> 結束 server。</li>
+</ol>
+
+<h2>進階題（選做）</h2>
+<p>
+參考第 6 章的 <code>tcpcliserv/tcpservselect01.c</code>，改用 <code>select</code> 而不使用 <code>fork</code>
+完成同樣的功能。提示：每個 client 進行到第幾輪、當輪的 a 與 b 是多少，都必須分別記錄。
+</p>
+
+<h2>可參考資料</h2>
+<p>
+與 Assignment 2 可參考資料相同：講義 Chapter 1–6、Practice 1–4，C 函數請在終端機中用 man 查詢，例如
+<code>man 3 rand</code>、<code>man 2 select</code>。
+</p>
+
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assignment 4 模擬練習</title>
+<style>
+  body { font-family: "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; line-height: 1.75; color: #111; background: #fff; }
+  h1 { font-size: 22px; text-align: center; margin-bottom: 4px; }
+  .sub { text-align: center; color: #b00; margin-bottom: 24px; }
+  h2 { color: #c00; font-size: 18px; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-top: 28px; }
+  pre { background: #f4f4f4; padding: 10px 12px; overflow-x: auto; font-size: 14px; }
+  code { font-family: Consolas, "DejaVu Sans Mono", monospace; }
+  li { margin: 4px 0; }
+  .in { color: #c00; }
+  .out { color: #00c; }
+</style>
+</head>
+<body>
+
+<h1>網路程式設計概論 Assignment 4（模擬練習）</h1>
+<p class="sub">這是自己準備用的練習題，不是老師公布的題目。</p>
+
+<h2>內容</h2>
+<ol>
+  <li>依要求修改第八章的 UDP Echo client (<code>udpcliserv/udpcli01.c</code>) 程式。</li>
+  <li>使用 UDP socket 與 server 以 request-reply 方式通訊。</li>
+  <li>處理 UDP datagram 遺失 (lost datagrams) 與來源不明的 datagram (malicious datagrams) 問題。</li>
+</ol>
+
+<h2>說明</h2>
+<p>
+此次作業要求你改寫第八章的 UDP Echo client (<code>udpcliserv/udpcli01.c</code>) 程式，port 改為 <code>SERV_PORT+3</code>。
+與前幾次作業不同，client 與 server 之間使用 <b>UDP</b>，因此沒有連線建立的過程，datagram 也可能遺失。
+練習用 server 會<b>故意丟掉</b>部分 client 送來的 datagram 與部分自己的回覆，並且會不定時從<b>另一個 port</b> 送出假的 datagram 給 client。
+你的 client 必須在這些狀況下仍能正確完成通訊。
+</p>
+
+<h2>詳細步驟</h2>
+<ol>
+  <li>進入工作目錄 <code>unpv13e</code> 下面的 <code>udpcliserv</code> 目錄。</li>
+  <li>將 <code>udpcliserv/udpcli01.c</code> 複製成另一個複本 <code>hw4cli.c</code>。
+      原程式呼叫的 <code>dg_cli</code> (位於 <code>lib/dg_cli.c</code>) 請複製到同一個檔案中改名為 <code>xchg_data</code> 後修改。
+      也可參考 <code>udpcliserv/dgcliconnect.c</code>。</li>
+  <li>改寫 <code>main</code>，使 server 的 port 為 <code>SERV_PORT+3</code>。</li>
+  <li>client 先送出你的學號及 client 的 IP 位址 (以空格隔開，<code>\n</code> 結尾)。
+      程式必須使用 <code>getsockname</code> (第四章) 及 <code>inet_ntoa</code> (第三章) 得到 client 的 IP 位址並以字串方式送出。
+      <b>注意：</b>對一個尚未 <code>connect</code> 的 UDP socket 呼叫 <code>getsockname</code>，得到的位址會是 <code>0.0.0.0</code>
+      (參考第八章 "connect to Determine Outgoing Interface with UDP")。
+      如果 IP 位址與 server 看到的來源位址不同，server 會回傳 <code>"nak"</code>。</li>
+  <li>server 收到後，回傳兩個以空格隔開的正整數 a 與 b (最後面沒有 <code>"\n"</code>)，例如 <code>"824 687"</code>。</li>
+  <li>client 計算 a + b，以十進位字串回傳 (以 <code>\n</code> 結尾)，例如 <code>"1511\n"</code>。</li>
+  <li>答案正確時，server 回傳下一題；答案錯誤時，server 回傳 <code>"wrong"</code>。共 3 題，3 題都答對後 server 回傳 <code>"ok"</code>。
+      client 收到 <code>"ok"</code>、<code>"wrong"</code> 或 <code>"nak"</code> 後結束程式。</li>
+  <li><b>遺失處理：</b>client 每送出一筆資料後，若 <b>1 秒</b>內沒有收到 server 回覆，就<b>重送同一筆資料</b>，直到收到回覆為止。
+      server 收到重複的資料時，會重送上一次的回覆。
+      (提示：使用 <code>select</code> 的 timeout 參數，見第六章。)</li>
+  <li><b>來源檢查：</b>client 只能接受來自 server (IP 位址與 port 都相同) 的 datagram，其他來源的 datagram 必須忽略。
+      (提示：第八章 Problem 2 與 "connect Function with UDP"。)</li>
+</ol>
+
+<h2>注意事項</h2>
+<ul>
+  <li>server 送出的訊息最後沒有 <code>"\n"</code>，也沒有 <code>'\0'</code>，請自行在讀進資料的最後面加上 <code>'\0'</code>。</li>
+  <li>UDP 沒有連線，<code>recvfrom</code> 或 <code>read</code> 在 datagram 遺失時會永遠 block，因此一定要設定 timeout。</li>
+  <li><code>select</code> 回傳 0 表示 timeout。每次呼叫 <code>select</code> 前都要重新設定 <code>fd_set</code> 與 <code>struct timeval</code>。</li>
+</ul>
+
+<h2>執行範例</h2>
+<p>(<span class="in">紅色文字</span>為鍵盤輸入，<span class="out">藍色文字</span>為程式輸出；數字與遺失情況每次不同)</p>
+<pre><code>user@host:~/unpv13e/udpcliserv$ <span class="in">./hw4cli 127.0.0.1</span>
+<span class="out">sent: 000000000 127.0.0.1
+timeout, resend
+sent: 000000000 127.0.0.1
+recv: 824 687
+sent: 1511
+timeout, resend
+sent: 1511
+recv: 418 72
+sent: 490
+recv: 111 421
+sent: 532
+recv: ok</span></code></pre>
+
+<h2>測試方式</h2>
+<ol>
+  <li>將 <code>mock4serv.c</code> 放到 <code>~/unpv13e/udpcliserv/</code>。</li>
+  <li>編譯 server：<br><code>gcc -I../lib -g -O2 -D_REENTRANT -Wall mock4serv.c -o mock4serv ../libunp.a -lpthread</code></li>
+  <li>編譯 client：<br><code>gcc -I../lib -g -O2 -D_REENTRANT -Wall hw4cli.c -o hw4cli ../libunp.a -lpthread</code></li>
+  <li>在一個終端機執行 <code>./mock4serv</code>。server 會印出哪些 datagram 被模擬遺失 (LOST)、何時送出假的 datagram (fake)。</li>
+  <li>在另一個終端機執行 <code>./hw4cli 127.0.0.1</code>，連續測試 5 次都要收到 <code>ok</code>。</li>
+  <li>測試結束後以 <code>Ctrl+C</code> 結束 server。</li>
+</ol>
+
+<h2>可參考資料</h2>
+<p>
+與 Assignment 4 可參考資料相同：講義 TCP/IP Basis、Unix Programming、Chapter 1–6、Chapter 8、Practice 1–4。
+C 函數請在終端機中用 man 查詢，例如 <code>man recvfrom</code>、<code>man sendto</code>、<code>man select</code>。
+範例程式可參考 <code>udpcliserv/udpcli01.c</code>、<code>lib/dg_cli.c</code>、<code>udpcliserv/dgcliconnect.c</code>。
+</p>
+
+</body>
+</html>
