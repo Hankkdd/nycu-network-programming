@@ -1,6 +1,6 @@
 # NYCU 網路程式設計概論 上機作業
 
-陽明交大「網路程式設計概論」的上機作業 client 程式，以及自己出的模擬練習題。程式都建立在課本 *UNIX Network Programming, Vol. 1 (3rd ed.)* 的範例程式 `unpv13e` 上。
+陽明交大「網路程式設計概論」的上機作業程式，以及自己出的模擬練習題。程式都建立在課本 *UNIX Network Programming, Vol. 1 (3rd ed.)* 的範例程式 `unpv13e` 上。
 
 學號已換成 `000000000`。
 
@@ -12,6 +12,7 @@
 | A2 | `A2/hw2cli.c` | 用 `select` 同時處理鍵盤輸入和 socket，逐鍵送出並處理訊息黏包 | Ch5、Ch6 |
 | A3 | `A3/hw3cli.c` | 用 `gethostbyname` 查 IP 回答 server，處理 TCP 訊息黏在一起的情況 | Ch11 |
 | A4 | `A4/ass4cli26.c` | UDP client 兼 concurrent TCP server：`fork` 處理每條連線，用 exit code 把數字傳回 parent 加總 | Ch5、Ch8 |
+| A6 | `A6/ass6serv26.c` | 最多 10 人的聊天室 server：單一 process 用 `select` 管所有連線，處理動態加入、Ctrl+D／Ctrl+C 離開、滿員時暫停 accept | Ch6、Ch7 |
 
 ## 模擬練習
 
